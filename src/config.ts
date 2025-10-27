@@ -75,7 +75,12 @@ export async function loadConfig(configPath: string): Promise<AppConfig> {
   const file = Bun.file(configPath);
   const rawConfig = await file.json();
 
-  const parseResult = appConfigSchema.safeParse(rawConfig);
+  const parseResult = appConfigSchema.safeParse({
+    ...rawConfig,
+    port: process.env.PORT ? parseInt(process.env.PORT) : 8080,
+    signerPrivateKey: process.env.SIGNER_PRIVATE_KEY,
+    signerAddress: process.env.SIGNER_ADDRESS,
+  });
 
   if (!parseResult.success) {
     throw new Error(`Invalid config: ${parseResult.error.message}`);
