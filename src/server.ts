@@ -9,7 +9,7 @@ import {
   PaymasterRequest,
   paymasterRequestSchema,
 } from "./types";
-import { _statusCode, APIError } from "./utils";
+import { _statusCode, APIError, getChainName, redactUrl } from "./utils";
 import { cors } from "hono/cors";
 
 const originalJsonStringify = JSON.stringify;
@@ -80,6 +80,27 @@ export class Server {
     console.log(
       `[Server] Server running at http://localhost:${this.config.port}`
     );
+
+    this.logSupportedNetworks();
+  }
+
+  private logSupportedNetworks(): void {
+    const { supportedNetworks } = this.config;
+
+    console.log(`[Server] Supported networks (${supportedNetworks.length}):`);
+
+    if (supportedNetworks.length === 0) {
+      console.log("[Server]   (none configured) every request will be rejected");
+      return;
+    }
+
+    for (const network of supportedNetworks) {
+      console.log(
+        `[Server]   • ${getChainName(network.chainId)} (${network.chainId})`
+      );
+      console.log(`[Server]     paymaster  ${network.paymasterAddress}`);
+      console.log(`[Server]     entryPoint ${network.entryPoint}`);
+    }
   }
 
   public async healthCheck(c: Context): Promise<Response> {

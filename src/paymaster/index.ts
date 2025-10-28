@@ -3,6 +3,7 @@ import {
   createPublicClient,
   http,
   toHex,
+  concat,
   hexToBytes,
   Address,
   Hex,
@@ -11,7 +12,11 @@ import {
   encodePacked,
   concatHex,
 } from "viem";
-import { PackedUserOperation, UserOperation } from "viem/account-abstraction";
+import {
+  createBundlerClient,
+  PackedUserOperation,
+  UserOperation,
+} from "viem/account-abstraction";
 import SingletonPaymasterABI from "../abi/SingletonPaymasterAbi";
 
 interface ConstructorParams {
@@ -27,6 +32,36 @@ export class Paymaster {
 
   packUint(high128: bigint, low128: bigint): Hex {
     return toHex((high128 << 128n) + low128, { size: 32 });
+  }
+
+  packPaymasterData(
+    paymaster: string,
+    paymasterVerificationGasLimit: bigint,
+    postOpGasLimit: bigint,
+    paymasterData?: Hex
+  ): Hex {
+    return concat([
+      paymaster as Hex,
+      this.packUint(paymasterVerificationGasLimit, postOpGasLimit),
+      (paymasterData ?? "0x") as Hex,
+    ]);
+  }
+  buildPaymasterAndDataForHash(
+    paymaster: Address,
+    verificationGas: bigint,
+    postOpGas: bigint
+  ): Hex {
+    return encodePacked(
+      ["address", "uint128", "uint128", "uint8", "uint48", "uint48"],
+      [
+        paymaster,
+        verificationGas,
+        postOpGas,
+        1, // allowAllBundlers=1, VERIFYING_MODE=0
+        0,
+        0,
+      ]
+    );
   }
 
   buildPaymasterDataForUserOp(): Hex {
@@ -79,6 +114,9 @@ export class Paymaster {
   ) {
     try {
       const publicClient = createPublicClient({ transport: http(rpc) });
+      const bundlerClient = createBundlerClient({
+        transport: http(bundlerRpc),
+      });
       const paymasterContract = getContract({
         address: paymasterAddress as Address,
         abi: SingletonPaymasterABI,
@@ -96,6 +134,48 @@ export class Paymaster {
         ]);
 
       const paymasterPostOpGasLimit = BigInt(40000n);
+      if (estimate) {
+        userOp.paymaster = paymasterAddress;
+        userOp.paymasterVerificationGasLimit = this.EP7_PVGL;
+        userOp.paymasterPostOpGasLimit = paymasterPostOpGasLimit;
+        const accountGasLimits = this.packUint(
+          BigInt(userOp.verificationGasLimit),
+          BigInt(userOp.callGasLimit)
+        );
+        const gasFees = this.packUint(
+          BigInt(userOp.maxPriorityFeePerGas),
+          BigInt(userOp.maxFeePerGas)
+        );
+        const packedUserOp: PackedUserOperation = {
+          sender: userOp.sender,
+          nonce: userOp.nonce,
+          initCode: initCode,
+          callData: userOp.callData,
+          accountGasLimits: accountGasLimits,
+          preVerificationGas: userOp.preVerificationGas,
+          gasFees: gasFees,
+          paymasterAndData: this.buildPaymasterAndDataForHash(
+            paymasterAddress,
+            this.EP7_PVGL,
+            paymasterPostOpGasLimit
+          ),
+
+          //   paymasterAndData: this.buildPaymasterDataForUserOp(),
+          signature: userOp.signature,
+        };
+        userOp.paymasterData = await this.getPaymasterData(
+          packedUserOp,
+          paymasterContract,
+          signer
+        );
+        const response = await bundlerClient.estimateUserOperationGas({
+          ...userOp,
+          entryPointAddress: entryPoint,
+        });
+        userOp.verificationGasLimit = response.verificationGasLimit;
+        userOp.callGasLimit = response.callGasLimit;
+        userOp.preVerificationGas = response.preVerificationGas;
+      }
       const accountGasLimits = this.packUint(
         BigInt(userOp.verificationGasLimit),
         BigInt(userOp.callGasLimit)
@@ -112,7 +192,12 @@ export class Paymaster {
         accountGasLimits: accountGasLimits,
         preVerificationGas: userOp.preVerificationGas,
         gasFees: gasFees,
-        paymasterAndData: this.buildPaymasterDataForUserOp(),
+        paymasterAndData: this.buildPaymasterAndDataForHash(
+          paymasterAddress,
+          this.EP7_PVGL,
+          paymasterPostOpGasLimit
+        ),
+        // paymasterAndData: this.buildPaymasterDataForUserOp(),
         signature: userOp.signature,
       };
 
@@ -121,20 +206,42 @@ export class Paymaster {
         paymasterContract,
         signer
       );
-
-      if (stub) {
-        return {
+      let returnValue;
+      if (estimate) {
+        returnValue = {
           paymaster: paymasterAddress,
           paymasterData: paymasterData,
+          preVerificationGas: toHex(BigInt(packedUserOp.preVerificationGas)),
+          verificationGasLimit: toHex(BigInt(userOp.verificationGasLimit)),
+          callGasLimit: toHex(BigInt(userOp.callGasLimit)),
           paymasterVerificationGasLimit: toHex(this.EP7_PVGL),
           paymasterPostOpGasLimit: toHex(paymasterPostOpGasLimit),
         };
+      } else {
+        returnValue = {
+          paymaster: paymasterAddress,
+          paymasterData: paymasterData,
+          // paymasterVerificationGasLimit: toHex(this.EP7_PVGL),
+          // paymasterPostOpGasLimit: toHex(paymasterPostOpGasLimit),
+        };
+        if (stub) {
+          returnValue = {
+            paymaster: paymasterAddress,
+            paymasterData: paymasterData,
+            paymasterVerificationGasLimit: toHex(this.EP7_PVGL),
+            paymasterPostOpGasLimit: toHex(paymasterPostOpGasLimit),
+          };
+        } else {
+          returnValue = {
+            paymaster: paymasterAddress,
+            paymasterData: paymasterData,
+            // paymasterVerificationGasLimit: toHex(this.EP7_PVGL),
+            // paymasterPostOpGasLimit: toHex(paymasterPostOpGasLimit),
+          };
+        }
       }
 
-      return {
-        paymaster: paymasterAddress,
-        paymasterData: paymasterData,
-      };
+      return returnValue;
     } catch (err: any) {
       throw new Error("Error: " + err.message);
     }
