@@ -1,0 +1,30 @@
+{
+  "entrypoints": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+  "paymasterVerificationGasLimit": "0x30000",
+  "supportedNetworks": [
+    {
+      "chainId": 11155111,
+      "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+      "bundler": "https://api.pimlico.io/v2/11155111/rpc?apikey=YOUR_PIMLICO_API_KEY",
+      "thresholdValue": "0.1",
+      "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+      "paymasterAddress": "YOUR_DEPLOYED_PAYMASTER_ADDRESS"
+    },
+    {
+      "chainId": 80002,
+      "rpc": "https://polygon-amoy-bor-rpc.publicnode.com",
+      "bundler": "https://api.pimlico.io/v2/80002/rpc?apikey=YOUR_PIMLICO_API_KEY",
+      "thresholdValue": "0.1",
+      "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+      "paymasterAddress": "YOUR_DEPLOYED_PAYMASTER_ADDRESS"
+    },
+    {
+      "chainId": 84532,
+      "rpc": "https://sepolia.base.org",
+      "bundler": "https://api.pimlico.io/v2/84532/rpc?apikey=YOUR_PIMLICO_API_KEY",
+      "thresholdValue": "0.1",
+      "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+      "paymasterAddress": "YOUR_DEPLOYED_PAYMASTER_ADDRESS"
+    }
+  ]
+}
