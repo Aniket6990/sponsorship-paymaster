@@ -8,36 +8,6 @@ For building and deploying the contract itself, refer to Pimlico's guide: **[pim
 
 Built with **TypeScript, Hono, viem and zod**, running on the **Bun** runtime.
 
----
-
-## Table of contents
-
-- [RPC methods](#rpc-methods)
-- [Quick start](#quick-start)
-- [Configuration](#configuration)
-- [API examples](#api-examples)
-- [Credits](#credits)
-
----
-
-## RPC methods
-
-| Method | Purpose |
-|---|---|
-| `pm_supportedEntryPoints` | Returns the allow-listed EntryPoint addresses. |
-| `pm_getPaymasterStubData` | Returns paymaster fields **plus** gas limits, for gas estimation by the bundler. |
-| `pm_getPaymasterData` | Returns the final signed `paymasterAndData` for submission. |
-
-Transport details:
-
-- `POST /rpc` — main JSON-RPC endpoint
-- `POST /v1/rpc` — versioned alias (the version segment is currently informational, all requests are served as `v1`)
-- `GET /health` — liveness probe, returns `OK`
-- Requests **must** send `Content-Type: application/json`; anything else is rejected with a JSON-RPC error object
-- Errors follow JSON-RPC 2.0 (`{ "jsonrpc": "2.0", "id": …, "error": { "message": … } }`) with a matching HTTP status
-
----
-
 ## Quick start
 
 **Prerequisites:** [Bun](https://bun.sh) ≥ 1.1, and a deployed + funded [SingletonPaymaster v0.7](https://github.com/pimlicolabs/singleton-paymaster) instance on each chain you want to support.
@@ -87,8 +57,6 @@ docker run --rm -p 8080:8080 --env-file .env \
 
 Neither `config.json` nor `.env` is committed to the repository — both are git-ignored, so per-environment chains and secrets stay out of version control.
 
----
-
 ## Configuration
 
 The service reads **two** sources: a JSON file (chains and policy) and environment variables (secrets).
@@ -134,68 +102,6 @@ Start from [`example.config.json`](example.config.json) — it ships with Sepoli
 | `supportedNetworks[].thresholdValue` | numeric string | Reserved for per-chain sponsorship policy (not enforced yet). |
 | `supportedNetworks[].entryPoint` | string | Reserved per-chain EntryPoint (not enforced yet — the global `entrypoints` list is authoritative). |
 | `supportedNetworks[].paymasterAddress` | address | Singleton paymaster address on that chain. |
-
----
-
-## API examples
-
-### Supported entry points
-
-```bash
-curl -s http://localhost:8080/rpc \
-  -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"pm_supportedEntryPoints","params":[]}'
-```
-
-```json
-{ "jsonrpc": "2.0", "id": 1, "result": ["0x0000000071727De22E5E9d8BAf0edAc6f37da032"] }
-```
-
-### Stub data (gas estimation)
-
-`params` = `[userOperation, entryPoint, chainId (hex)]`
-
-```bash
-curl -s http://localhost:8080/rpc \
-  -H 'content-type: application/json' \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 1,
-    "method": "pm_getPaymasterStubData",
-    "params": [
-      {
-        "sender": "0x1111111111111111111111111111111111111111",
-        "nonce": "0x0",
-        "callData": "0x",
-        "callGasLimit": "0x30000",
-        "verificationGasLimit": "0x30000",
-        "preVerificationGas": "0x0",
-        "maxFeePerGas": "0x1",
-        "maxPriorityFeePerGas": "0x1",
-        "signature": "0x"
-      },
-      "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
-      "0xaa36a7"
-    ]
-  }'
-```
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "result": {
-    "paymaster": "0x…",
-    "paymasterData": "0x…",
-    "paymasterVerificationGasLimit": "0x30000",
-    "paymasterPostOpGasLimit": "0x9c40"
-  }
-}
-```
-
-`pm_getPaymasterData` takes the same `params` and returns only `{ paymaster, paymasterData }` — the payload to submit with the userOperation.
-
----
 
 ## Credits
 
